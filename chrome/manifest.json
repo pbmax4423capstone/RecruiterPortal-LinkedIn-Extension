@@ -1,0 +1,84 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArWHoKYiuX3z+kAtlVBlmc/x7zGjWNz8c6NiZMeV/T4IDwQMFvRrGW2MO5jsRuNPovitiBL/EdWroQOvXNTTWiGgjkKRwtouQfcChqSXT0rJFqGhHkosrqWEMHid/Px6mHgdKBXBD6FExS9uH/sQyyaUCpKHpy9Yo68TzLMXBCslAL6ECw3a3Z9zi69O8+Ac2T9KcNBCBaxOEdTEduVweNfmiPynWPukETiwcJEYQ2t2iYXaHivasO1Jvn9Hyvn6FUViIl5nH7AXKLQm3HDjrpBb7JBccc3089JP8GbIXKvOgiWw6gz/saW4J08Vg92dIarmdgRC4m8rY/eOnaxG99wIDAQAB",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "name": "Recruiter - LinkedIn to Salesforce",
+  "version": "2.7.0",
+  "description": "Import LinkedIn profiles as candidates into Salesforce Recruiter Portal (Google Chrome)",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "identity",
+    "scripting",
+    "webNavigation",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.salesforce.com/*",
+    "*://*.force.com/*",
+    "*://*.lightning.force.com/*",
+    "*://*.my.salesforce.com/*",
+    "*://*.linkedin.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://www.linkedin.com/in/*",
+        "*://www.linkedin.com/*/in/*",
+        "*://www.linkedin.com/talent/profile/*",
+        "*://www.linkedin.com/talent/hire/*/profile/*"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.linkedin.com/talent/search/*",
+        "*://www.linkedin.com/talent/hire/*/search/*"
+      ],
+      "js": ["search-content.js"],
+      "css": ["search-content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.linkedin.com/talent/hire/*/discover/*",
+        "*://www.linkedin.com/talent/hire/*/manage/*",
+        "*://www.linkedin.com/talent/hire/*/pipeline/*"
+      ],
+      "js": ["pipeline-content.js"],
+      "css": ["pipeline-content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.salesforce.com/*",
+        "*://*.force.com/*",
+        "*://*.lightning.force.com/*",
+        "*://*.my.salesforce.com/*"
+      ],
+      "js": ["salesforce-content.js"],
+      "run_at": "document_end",
+      "all_frames": false
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
