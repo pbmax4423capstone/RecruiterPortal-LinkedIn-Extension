@@ -81,8 +81,16 @@ async function startOAuthFlow() {
       interactive: true
     });
   } catch (launchError) {
-    console.warn("[Background] launchWebAuthFlow failed, using tab-based OAuth fallback:", launchError.message);
-    redirectUrl = await startTabBasedOAuthFlow(authUrl, redirectUri, codeVerifier, oauthState);
+    console.warn(
+      "[Background] launchWebAuthFlow failed, using tab-based OAuth fallback:",
+      launchError.message
+    );
+    redirectUrl = await startTabBasedOAuthFlow(
+      authUrl,
+      redirectUri,
+      codeVerifier,
+      oauthState
+    );
     return; // Tab-based flow handles the callback internally
   }
 
@@ -126,7 +134,12 @@ async function startOAuthFlow() {
 
 // Tab-based OAuth fallback for sideloaded Edge extensions
 // Opens Salesforce login in a new tab and watches for the redirect
-async function startTabBasedOAuthFlow(authUrl, redirectUri, codeVerifier, oauthState) {
+async function startTabBasedOAuthFlow(
+  authUrl,
+  redirectUri,
+  codeVerifier,
+  oauthState
+) {
   return new Promise((resolve, reject) => {
     let oauthTabId = null;
 
@@ -141,7 +154,11 @@ async function startTabBasedOAuthFlow(authUrl, redirectUri, codeVerifier, oauthS
       if (tabId !== oauthTabId || !changeInfo.url) return;
 
       const url = changeInfo.url;
-      if (!url.startsWith(redirectUri) && !url.includes("chromiumapp.org/oauth2")) return;
+      if (
+        !url.startsWith(redirectUri) &&
+        !url.includes("chromiumapp.org/oauth2")
+      )
+        return;
 
       console.log("[Background] Tab-based OAuth redirect captured");
 
@@ -156,7 +173,12 @@ async function startTabBasedOAuthFlow(authUrl, redirectUri, codeVerifier, oauthS
         const returnedState = urlObj.searchParams.get("state");
 
         if (returnedState !== oauthState) {
-          chrome.storage.local.remove(["oauthInProgress", "codeVerifier", "oauthState", "oauthTimestamp"]);
+          chrome.storage.local.remove([
+            "oauthInProgress",
+            "codeVerifier",
+            "oauthState",
+            "oauthTimestamp"
+          ]);
           reject(new Error("OAuth state mismatch"));
           return;
         }
@@ -180,7 +202,12 @@ async function startTabBasedOAuthFlow(authUrl, redirectUri, codeVerifier, oauthS
       if (tabId !== oauthTabId) return;
       chrome.tabs.onRemoved.removeListener(removeListener);
       chrome.tabs.onUpdated.removeListener(listener);
-      chrome.storage.local.remove(["oauthInProgress", "codeVerifier", "oauthState", "oauthTimestamp"]);
+      chrome.storage.local.remove([
+        "oauthInProgress",
+        "codeVerifier",
+        "oauthState",
+        "oauthTimestamp"
+      ]);
       reject(new Error("OAuth cancelled - login tab was closed"));
     };
 
@@ -193,7 +220,12 @@ async function startTabBasedOAuthFlow(authUrl, redirectUri, codeVerifier, oauthS
       if (oauthTabId) {
         chrome.tabs.remove(oauthTabId).catch(() => {});
       }
-      chrome.storage.local.remove(["oauthInProgress", "codeVerifier", "oauthState", "oauthTimestamp"]);
+      chrome.storage.local.remove([
+        "oauthInProgress",
+        "codeVerifier",
+        "oauthState",
+        "oauthTimestamp"
+      ]);
       reject(new Error("OAuth timeout - please try again"));
     }, 300000);
   });
@@ -299,6 +331,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  // Force-save candidate even if Salesforce duplicate rules flag it
+  if (action === "createCandidateWithContactForce") {
+    handleCreateCandidateWithContact(message.data, true)
+      .then((result) => sendResponse(result))
+      .catch((error) => {
+        console.error(
+          "[Background] createCandidateWithContactForce error:",
+          error
+        );
+        sendResponse({ success: false, error: error.message });
+      });
+    return true;
+  }
+
   // Create follow-up Task linked to a Candidate
   if (action === "createFollowUpTask") {
     handleCreateFollowUpTask(message.data)
@@ -336,9 +382,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (action === "OPEN_NOTE_IN_SF") {
     openNoteInSalesforce(message.tabId, message.recordId)
       .then(sendResponse)
-      .catch((error) =>
-        sendResponse({ success: false, error: error.message })
-      );
+      .catch((error) => sendResponse({ success: false, error: error.message }));
     return true;
   }
 
@@ -360,6 +404,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         console.error("[Background] CREATE_FEEDBACK error:", error);
         sendResponse({ success: false, error: error.message });
       });
+    return true;
+  }
+
+  // Fetch picklist values for a given object field (used to populate dynamic dropdowns)
+  if (action === "getFieldPicklistValues") {
+    getFieldPicklistValues(message.objectName, message.fieldName)
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ success: false, error: error.message }));
+    return true;
+  }
+
+  // Fetch active standard Salesforce users for the recruiter lookup dropdown
+  if (action === "getActiveUsers") {
+    getActiveUsers()
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ success: false, error: error.message }));
     return true;
   }
 
@@ -481,7 +541,7 @@ async function handleOAuthCallback(url, authCode, error, directCodeVerifier) {
       accessToken,
       instanceUrl,
       userId: userData.user_id,
-      userName: userData.name || ""  // Full name for Interviewer_s__c picklist
+      userName: userData.name || "" // Full name for Interviewer_s__c picklist
     };
     if (refreshToken) {
       storageData.refreshToken = refreshToken;
@@ -581,7 +641,46 @@ async function authenticatedFetch(url, options = {}) {
 // Record Creation Handlers
 // ============================================
 
-// Dynamically resolve the Candidate Record Type ID for the current user
+// Fetch active picklist values for an object field via the UI API
+async function getFieldPicklistValues(objectName, fieldName) {
+  const stored = await chrome.storage.local.get(["instanceUrl"]);
+  if (!stored.instanceUrl) throw new Error("Not authenticated");
+
+  const response = await authenticatedFetch(
+    `${stored.instanceUrl}/services/data/v59.0/ui-api/object-info/${objectName}`
+  );
+
+  if (!response.ok) throw new Error("Failed to fetch field metadata");
+
+  const objInfo = await response.json();
+  const fieldInfo = objInfo.fields?.[fieldName];
+  if (!fieldInfo) throw new Error(`Field ${fieldName} not found on ${objectName}`);
+
+  const values = (fieldInfo.picklistValues || [])
+    .filter((v) => v.active)
+    .map((v) => ({ label: v.label, value: v.value }));
+
+  return { success: true, values };
+}
+
+// Query all active standard users — used to populate the "Test As Recruiter" dropdown
+async function getActiveUsers() {
+  const stored = await chrome.storage.local.get(["instanceUrl"]);
+  if (!stored.instanceUrl) throw new Error("Not authenticated");
+
+  const q = encodeURIComponent(
+    "SELECT Id, Name FROM User WHERE IsActive = true AND UserType = 'Standard' ORDER BY Name"
+  );
+  const response = await authenticatedFetch(
+    `${stored.instanceUrl}/services/data/v59.0/query/?q=${q}`
+  );
+  if (!response.ok) throw new Error("Failed to fetch users");
+
+  const result = await response.json();
+  const values = result.records.map((u) => ({ label: u.Name, value: u.Name }));
+  return { success: true, values };
+}
+
 async function getCandidateRecordTypeId(instanceUrl) {
   // First try: get Record Types available to the current user via UI API
   try {
@@ -623,7 +722,10 @@ async function getCandidateRecordTypeId(instanceUrl) {
     if (response.ok) {
       const result = await response.json();
       if (result.totalSize > 0) {
-        console.log("[Background] Resolved Candidate RT via SOQL:", result.records[0].Id);
+        console.log(
+          "[Background] Resolved Candidate RT via SOQL:",
+          result.records[0].Id
+        );
         return result.records[0].Id;
       }
     }
@@ -631,13 +733,16 @@ async function getCandidateRecordTypeId(instanceUrl) {
     console.warn("[Background] SOQL record type lookup failed:", e.message);
   }
 
-  // Last resort: use the hardcoded ID
-  console.warn("[Background] Using hardcoded Record Type ID as fallback");
-  return CONFIG.defaults.recordTypeId;
+  // No valid record type found — return null so callers omit RecordTypeId
+  // and Salesforce will use the org default
+  console.warn(
+    "[Background] No accessible Candidate Record Type found; RecordTypeId will be omitted"
+  );
+  return null;
 }
 
 // Create candidate with contact info (email, phone, linkedinUrl)
-async function handleCreateCandidateWithContact(data) {
+async function handleCreateCandidateWithContact(data, allowSave = false) {
   const stored = await chrome.storage.local.get(["instanceUrl"]);
 
   if (!stored.instanceUrl) {
@@ -654,7 +759,8 @@ async function handleCreateCandidateWithContact(data) {
     agency,
     position,
     status,
-    nextStep
+    nextStep,
+    overrideRecruiterName
   } = data;
 
   // Step 1: Create Contact WITH email, phone, and birthdate
@@ -671,11 +777,16 @@ async function handleCreateCandidateWithContact(data) {
     contactBody.Phone = phone;
   }
 
+  const contactHeaders = { "Content-Type": "application/json" };
+  if (allowSave) {
+    contactHeaders["Sforce-Duplicate-Rule-Header"] = "allowSave=true";
+  }
+
   const contactResponse = await authenticatedFetch(
     `${stored.instanceUrl}/services/data/v59.0/sobjects/Contact`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: contactHeaders,
       body: JSON.stringify(contactBody)
     }
   );
@@ -683,9 +794,16 @@ async function handleCreateCandidateWithContact(data) {
   const contactResult = await contactResponse.json();
 
   if (!contactResponse.ok || !contactResult.success) {
-    const errorMsg = contactResult.length
-      ? contactResult.map((e) => e.message).join(", ")
+    const errors = Array.isArray(contactResult) ? contactResult : [];
+    const isDuplicateError = errors.some(
+      (e) => e.errorCode === "DUPLICATES_DETECTED"
+    );
+    const errorMsg = errors.length
+      ? errors.map((e) => e.message).join(", ")
       : contactResult.message || "Contact creation failed";
+    if (isDuplicateError) {
+      return { success: false, isDuplicate: true, error: errorMsg };
+    }
     throw new Error(errorMsg);
   }
 
@@ -697,55 +815,49 @@ async function handleCreateCandidateWithContact(data) {
     );
   }
 
-  // Determine Recruiter__c (User lookup) and RecruiterPicklist__c (picklist)
+  // Determine Recruiter__c (User lookup)
   const storedUser = await chrome.storage.local.get(["userName"]);
-  const loggedInUserName = storedUser.userName || "";
-
-  // Check if logged-in user is in the RecruiterPicklist values
-  const recruiterPicklistNames = [
-    "Andrew Moore", "Bradley Sofonia", "Brooke Ianni",
-    "Elizabeth Kagele", "Kyu Lee", "Rachyll Tenny", "Susan Kim",
-    "Tim Denton", "Van Hess"
-  ];
-  const isRecruiter = recruiterPicklistNames.some(
-    (name) => loggedInUserName.toLowerCase().includes(name.toLowerCase())
-  );
+  // Admin users can override the recruiter name via the "Test As" dropdown
+  const effectiveUserName = overrideRecruiterName || storedUser.userName || "";
 
   let recruiterLookupId = userInfo.userId;
-  let recruiterPicklistValue = loggedInUserName;
 
-  if (!isRecruiter) {
-    // Not a recruiter - set to Rachyll Tenny
-    recruiterPicklistValue = "Rachyll Tenny";
-    // Query Rachyll Tenny's User ID for the lookup field
+  // If overriding (admin test mode), look up the target recruiter's User ID by exact name
+  if (overrideRecruiterName) {
     try {
-      const rachyllResp = await authenticatedFetch(
+      const rResp = await authenticatedFetch(
         `${stored.instanceUrl}/services/data/v59.0/query/?q=` +
-          encodeURIComponent("SELECT Id FROM User WHERE Name = 'Rachyll Tenny' LIMIT 1")
+          encodeURIComponent(
+            `SELECT Id FROM User WHERE Name = '${overrideRecruiterName}' LIMIT 1`
+          )
       );
-      if (rachyllResp.ok) {
-        const rachyllResult = await rachyllResp.json();
-        if (rachyllResult.totalSize > 0) {
-          recruiterLookupId = rachyllResult.records[0].Id;
+      if (rResp.ok) {
+        const rResult = await rResp.json();
+        if (rResult.totalSize > 0) {
+          recruiterLookupId = rResult.records[0].Id;
         }
       }
     } catch (e) {
-      console.error("[Background] Failed to look up Rachyll Tenny user ID:", e.message);
+      console.error(
+        "[Background] Failed to look up impersonated recruiter ID:",
+        e.message
+      );
     }
   }
 
-  // Determine Sales Manager - recruiters who are not sales managers get mapped to their SM
+  // Determine Sales Manager - explicit UI override takes priority, then per-recruiter rules
   let salesManagerPicklistValue = "House";
   let salesManagerLookupId = userInfo.userId;
 
-  // Kyu Lee is a recruiter for Susan Kim-Chow
-  const isKyuLee = loggedInUserName.toLowerCase().includes("kyu lee");
-  if (isKyuLee) {
-    salesManagerPicklistValue = "Susan Kim-Chow";
+  if (data.overrideSalesManager) {
+    // Recruiter chose SM explicitly in the popup (e.g. Amy Johnston)
+    salesManagerPicklistValue = data.overrideSalesManager;
     try {
       const smResp = await authenticatedFetch(
         `${stored.instanceUrl}/services/data/v59.0/query/?q=` +
-          encodeURIComponent("SELECT Id FROM User WHERE Name LIKE '%Susan Kim%' LIMIT 1")
+          encodeURIComponent(
+            `SELECT Id FROM User WHERE Name LIKE '%${data.overrideSalesManager}%' LIMIT 1`
+          )
       );
       if (smResp.ok) {
         const smResult = await smResp.json();
@@ -754,7 +866,29 @@ async function handleCreateCandidateWithContact(data) {
         }
       }
     } catch (e) {
-      console.error("[Background] Failed to look up Susan Kim-Chow user ID:", e.message);
+      console.error("[Background] Failed to look up SM user ID:", e.message);
+    }
+  } else if (effectiveUserName.toLowerCase().includes("kyu lee")) {
+    // Kyu Lee recruits under Sales Manager Susan Kim-Chow
+    salesManagerPicklistValue = "Susan Kim-Chow";
+    try {
+      const smResp = await authenticatedFetch(
+        `${stored.instanceUrl}/services/data/v59.0/query/?q=` +
+          encodeURIComponent(
+            "SELECT Id FROM User WHERE Name LIKE '%Susan Kim%' LIMIT 1"
+          )
+      );
+      if (smResp.ok) {
+        const smResult = await smResp.json();
+        if (smResult.totalSize > 0) {
+          salesManagerLookupId = smResult.records[0].Id;
+        }
+      }
+    } catch (e) {
+      console.error(
+        "[Background] Failed to look up Susan Kim-Chow user ID:",
+        e.message
+      );
     }
   }
 
@@ -771,10 +905,9 @@ async function handleCreateCandidateWithContact(data) {
     Next_Step__c: nextStep || "F/up to schedule AI",
     Type__c: "Candidate",
     Recruiter__c: recruiterLookupId,
-    RecruiterPicklist__c: recruiterPicklistValue,
     Sales_Manager__c: salesManagerPicklistValue,
     Sales_Manager_User_Lookup__c: salesManagerLookupId,
-    RecordTypeId: recordTypeId,
+    ...(recordTypeId ? { RecordTypeId: recordTypeId } : {}),
     Contact__c: contactResult.id
   };
 
@@ -788,12 +921,17 @@ async function handleCreateCandidateWithContact(data) {
     candidateBody.Website__c = linkedinUrl;
   }
 
+  const candidateHeaders = { "Content-Type": "application/json" };
+  if (allowSave) {
+    candidateHeaders["Sforce-Duplicate-Rule-Header"] = "allowSave=true";
+  }
+
   try {
     const candidateResponse = await authenticatedFetch(
       `${stored.instanceUrl}/services/data/v59.0/sobjects/Candidate__c`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: candidateHeaders,
         body: JSON.stringify(candidateBody)
       }
     );
@@ -809,9 +947,29 @@ async function handleCreateCandidateWithContact(data) {
         recordUrl: `${stored.instanceUrl}/lightning/r/Candidate__c/${candidateResult.id}/view`
       };
     } else {
-      const errorMsg = candidateResult.length
-        ? candidateResult.map((e) => e.message).join(", ")
+      const errors = Array.isArray(candidateResult) ? candidateResult : [];
+      const isDuplicateError = errors.some(
+        (e) => e.errorCode === "DUPLICATES_DETECTED"
+      );
+      const errorMsg = errors.length
+        ? errors.map((e) => e.message).join(", ")
         : candidateResult.message || "Candidate creation failed";
+
+      if (isDuplicateError) {
+        // Clean up the Contact we just created so "Save Anyway" can start fresh
+        try {
+          await authenticatedFetch(
+            `${stored.instanceUrl}/services/data/v59.0/sobjects/Contact/${contactResult.id}`,
+            { method: "DELETE" }
+          );
+        } catch (cleanupError) {
+          console.error(
+            "[Background] Failed to clean up contact after candidate duplicate"
+          );
+        }
+        return { success: false, isDuplicate: true, error: errorMsg };
+      }
+
       throw new Error(errorMsg);
     }
   } catch (candidateError) {
@@ -839,8 +997,7 @@ async function createContentNote(instanceUrl, parentRecordId, noteContent) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-  const htmlContent =
-    "<p>" + encoded.replace(/\n/g, "</p><p>") + "</p>";
+  const htmlContent = "<p>" + encoded.replace(/\n/g, "</p><p>") + "</p>";
 
   // Auto-generate title from first 50 chars of content
   const title =
@@ -968,7 +1125,9 @@ async function handleCreateCandidate(data) {
     try {
       const smResp = await authenticatedFetch(
         `${stored.instanceUrl}/services/data/v59.0/query/?q=` +
-          encodeURIComponent("SELECT Id FROM User WHERE Name LIKE '%Susan Kim%' LIMIT 1")
+          encodeURIComponent(
+            "SELECT Id FROM User WHERE Name LIKE '%Susan Kim%' LIMIT 1"
+          )
       );
       if (smResp.ok) {
         const smResult = await smResp.json();
@@ -977,7 +1136,10 @@ async function handleCreateCandidate(data) {
         }
       }
     } catch (e) {
-      console.error("[Background] Failed to look up Susan Kim-Chow user ID:", e.message);
+      console.error(
+        "[Background] Failed to look up Susan Kim-Chow user ID:",
+        e.message
+      );
     }
   }
 
@@ -999,10 +1161,9 @@ async function handleCreateCandidate(data) {
           Next_Step__c: nextStep,
           Type__c: "Candidate",
           Recruiter__c: userInfo.userId,
-          RecruiterPicklist__c: "Rachyll Tenny",
           Sales_Manager__c: legacySalesManagerPicklist,
           Sales_Manager_User_Lookup__c: legacySalesManagerLookupId,
-          RecordTypeId: legacyRecordTypeId,
+          ...(legacyRecordTypeId ? { RecordTypeId: legacyRecordTypeId } : {}),
           Contact__c: contactResult.id
         })
       }
@@ -1104,7 +1265,11 @@ async function handleCreateFollowUpTask(data) {
 // ============================================
 
 async function handleCreateInterview(data) {
-  const stored = await chrome.storage.local.get(["instanceUrl", "userId", "userName"]);
+  const stored = await chrome.storage.local.get([
+    "instanceUrl",
+    "userId",
+    "userName"
+  ]);
 
   if (!stored.instanceUrl) {
     throw new Error("Not authenticated. Click extension icon to connect.");
@@ -1128,7 +1293,7 @@ async function handleCreateInterview(data) {
     Candidate__c: candidateId,
     Date_Time_Scheduled__c: dateTimeScheduled,
     Interview_Type__c: interviewType || "Ci-First",
-    Interviewer_s__c: stored.userName || ""  // Multi-select picklist with user's full name
+    Interviewer_s__c: stored.userName || "" // Multi-select picklist with user's full name
   };
 
   const interviewResponse = await authenticatedFetch(
@@ -1196,7 +1361,10 @@ async function openNoteInSalesforce(tabId, recordId) {
       setTimeout(() => {
         if (noteCompletionResolvers.has("current")) {
           noteCompletionResolvers.delete("current");
-          resolve({ success: false, error: "Timeout waiting for note completion" });
+          resolve({
+            success: false,
+            error: "Timeout waiting for note completion"
+          });
         }
       }, 60000);
     });
@@ -1266,22 +1434,24 @@ async function handleBatchCreateCandidates(candidates, sourceTabId) {
 
     // Send progress update to the content script
     if (sourceTabId) {
-      chrome.tabs.sendMessage(sourceTabId, {
-        action: "batchProgress",
-        current: i + 1,
-        total,
-        name,
-        status: "processing"
-      }).catch(() => {});
+      chrome.tabs
+        .sendMessage(sourceTabId, {
+          action: "batchProgress",
+          current: i + 1,
+          total,
+          name,
+          status: "processing"
+        })
+        .catch(() => {});
     }
 
     try {
-      // Check for duplicate by LinkedIn URL first
       const stored = await chrome.storage.local.get(["instanceUrl"]);
       if (!stored.instanceUrl) {
         throw new Error("Not authenticated. Click extension icon to connect.");
       }
 
+      // Duplicate check by LinkedIn URL
       let isDuplicate = false;
       if (candidate.linkedinUrl) {
         const dupeQuery = encodeURIComponent(
@@ -1305,12 +1475,13 @@ async function handleBatchCreateCandidates(candidates, sourceTabId) {
         continue;
       }
 
-      // Create the candidate using existing logic
+      // Create candidate + contact
       const createResult = await handleCreateCandidateWithContact({
         firstName: candidate.firstName,
         lastName: candidate.lastName,
         linkedinUrl: candidate.linkedinUrl || "",
         status: candidate.status || "Lead",
+        headline: candidate.headline || "",
         email: "",
         phone: "",
         agency: "A157",
@@ -1318,12 +1489,59 @@ async function handleBatchCreateCandidates(candidates, sourceTabId) {
         nextStep: "F/up to schedule AI"
       });
 
-      results.push({
+      const result = {
         name,
         status: "created",
         candidateId: createResult.candidateId,
+        contactId: createResult.contactId,
         recordUrl: createResult.recordUrl
-      });
+      };
+
+      // Post-import: Follow-Up Call — uses per-candidate date saved in the modal
+      if (candidate.needsFollowUp && candidate.followUpDate) {
+        try {
+          await handleCreateFollowUpTask({
+            candidateId:   createResult.candidateId,
+            contactId:     createResult.contactId,
+            candidateName: name,
+            activityDate:  candidate.followUpDate
+          });
+          result.followUpCreated = true;
+        } catch (e) {
+          console.warn("[Background] Follow-up task failed for", name, ":", e.message);
+          result.followUpError = e.message;
+        }
+      }
+
+      // Post-import: Interview — uses per-candidate type/date/time saved in the modal
+      if (candidate.needsInterview && candidate.interviewDate) {
+        try {
+          const time = candidate.interviewTime || "10:00";
+          await handleCreateInterview({
+            candidateId:       createResult.candidateId,
+            candidateName:     name,
+            interviewType:     candidate.interviewType || "Ci-First",
+            dateTimeScheduled: `${candidate.interviewDate}T${time}:00.000Z`
+          });
+          result.interviewCreated = true;
+        } catch (e) {
+          console.warn("[Background] Interview creation failed for", name, ":", e.message);
+          result.interviewError = e.message;
+        }
+      }
+
+      // Post-import: Note — uses per-candidate text saved in the modal
+      if (candidate.needsNote && candidate.noteText) {
+        try {
+          await createContentNote(stored.instanceUrl, createResult.candidateId, candidate.noteText);
+          result.noteCreated = true;
+        } catch (e) {
+          console.warn("[Background] Note creation failed for", name, ":", e.message);
+          result.noteError = e.message;
+        }
+      }
+
+      results.push(result);
     } catch (error) {
       console.error("[Background] Batch create error for", name, ":", error.message);
       results.push({ name, status: "error", error: error.message });

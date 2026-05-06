@@ -413,6 +413,14 @@
         <span class="status-text">Ready to import</span>
       </div>
 
+      <button
+        id="saveAnywayBtn"
+        class="btn btn-primary hidden"
+        style="margin-bottom: 12px; background: #e8a000; border-color: #e8a000"
+      >
+        Save Anyway (Not a Duplicate)
+      </button>
+
       <!-- LinkedIn Profile Preview -->
       <div id="profilePreview" class="profile-preview">
         <div class="profile-avatar" id="profileAvatar">?</div>
@@ -461,6 +469,46 @@
         <input type="text" id="birthday" placeholder="e.g., July 23" />
       </div>
 
+      <!-- Admin-only: Test As Recruiter (hidden for non-admins) -->
+      <div
+        id="testAsSection"
+        class="hidden"
+        style="
+          margin-bottom: 12px;
+          padding: 10px 12px;
+          background: #fff8e1;
+          border: 1px solid #f9a825;
+          border-radius: 6px;
+        "
+      >
+        <div
+          style="
+            font-size: 11px;
+            font-weight: 600;
+            color: #f57f17;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+          "
+        >
+          🔧 Admin Test Mode
+        </div>
+        <div class="form-group" style="margin: 0">
+          <label style="font-size: 12px">Test as Recruiter</label>
+          <select id="testAsRecruiter" style="font-size: 13px">
+            <option value="">— Use My Own Login —</option>
+            <option value="Amy Johnston">Amy Johnston</option>
+            <option value="Angel Watson">Angel Watson</option>
+            <option value="Andrew Moore">Andrew Moore</option>
+            <option value="Bradley Sofonia">Bradley Sofonia</option>
+            <option value="Brooke Ianni">Brooke Ianni</option>
+            <option value="Elizabeth Kagele">Elizabeth Kagele</option>
+            <option value="Kyu Lee">Kyu Lee</option>
+            <option value="Tim Denton">Tim Denton</option>
+          </select>
+        </div>
+      </div>
+
       <div class="divider"></div>
       <div class="section-title">Salesforce Fields</div>
 
@@ -495,6 +543,16 @@
             <option value="F/up to schedule AI">F/up to schedule AI</option>
           </select>
         </div>
+      </div>
+
+      <!-- Sales Manager - shown when recruiter can select any SM (e.g. Amy Johnston) -->
+      <div id="salesManagerGroup" class="form-group hidden">
+        <label>Sales Manager</label>
+        <select id="salesManagerSelect">
+          <option value="">— Select Sales Manager —</option>
+          <option value="House">House</option>
+          <option value="Susan Kim-Chow">Susan Kim-Chow</option>
+        </select>
       </div>
 
       <div class="divider"></div>

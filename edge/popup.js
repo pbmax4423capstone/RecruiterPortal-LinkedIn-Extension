@@ -31,6 +31,7 @@ console.log(
 let accessToken = null;
 let instanceUrl = null;
 let currentUserId = null;
+let currentUserName = "";
 
 // PKCE state
 let codeVerifier = null;
@@ -78,6 +79,12 @@ let firstNameInput,
   phoneInput,
   birthdayInput;
 let agencySelect, positionSelect, statusSelect, nextStepSelect;
+let saveAnywayBtn;
+let testAsSection, testAsRecruiterSelect;
+let salesManagerGroup, salesManagerSelect;
+let pendingDuplicateData = null;
+
+const ADMIN_USERS = ["Pat Baker"];
 let scheduleFollowUpCheckbox, followUpModal, followUpDateInput;
 let createNoteCheckbox;
 let modalConfirmBtn, modalCancelBtn, modalStatus, modalCandidateName;
@@ -113,6 +120,11 @@ function initializeElements() {
   loginBtn = document.getElementById("loginBtn");
   createBtn = document.getElementById("createBtn");
   logoutBtn = document.getElementById("logoutBtn");
+  saveAnywayBtn = document.getElementById("saveAnywayBtn");
+  testAsSection = document.getElementById("testAsSection");
+  testAsRecruiterSelect = document.getElementById("testAsRecruiter");
+  salesManagerGroup = document.getElementById("salesManagerGroup");
+  salesManagerSelect = document.getElementById("salesManagerSelect");
 
   debugLog("[Popup] createBtn found:", createBtn);
 
@@ -159,6 +171,10 @@ function initializeElements() {
     });
   }
   if (logoutBtn) logoutBtn.addEventListener("click", handleLogout);
+  if (saveAnywayBtn) saveAnywayBtn.addEventListener("click", handleSaveAnyway);
+  if (testAsRecruiterSelect) {
+    testAsRecruiterSelect.addEventListener("change", updateSalesManagerVisibility);
+  }
 
   // Follow-up modal elements
   scheduleFollowUpCheckbox = document.getElementById("scheduleFollowUp");
@@ -249,7 +265,10 @@ async function checkAuth() {
     } else {
       debugLog("[Popup] OAuth in progress, showing waiting state");
       showLoginSection();
-      showStatus("Completing authentication in other tab... Click button to cancel.", "info");
+      showStatus(
+        "Completing authentication in other tab... Click button to cancel.",
+        "info"
+      );
       loginBtn.disabled = false;
       loginBtn.innerHTML = "Cancel &amp; Retry";
 
@@ -306,13 +325,26 @@ async function checkAuth() {
 
       if (response.ok) {
         const userData = await response.json();
-        
+
         // Set the user's agency in the dropdown if available
         if (userData.Agency__c) {
           await setUserAgency(userData.Agency__c);
         }
-        
+
+        // Show admin test mode panel for authorized admin users only
+        if (
+          userData.Name &&
+          ADMIN_USERS.some((admin) =>
+            userData.Name.toLowerCase().includes(admin.toLowerCase())
+          )
+        ) {
+          if (testAsSection) testAsSection.classList.remove("hidden");
+        }
+
+        currentUserName = userData.Name || "";
         showMainSection();
+        updateSalesManagerVisibility();
+        loadDynamicOptions();
         return;
       }
 
@@ -326,12 +358,16 @@ async function checkAuth() {
           const updated = await chrome.storage.local.get([
             "accessToken",
             "instanceUrl",
-            "userId"
+            "userId",
+            "userName"
           ]);
           accessToken = updated.accessToken;
           instanceUrl = updated.instanceUrl;
           currentUserId = updated.userId;
+          currentUserName = updated.userName || "";
           showMainSection();
+          updateSalesManagerVisibility();
+          loadDynamicOptions();
           return;
         }
       }
@@ -501,20 +537,24 @@ async function setUserAgency(userAgency) {
   }
 
   debugLog("[Agency] Setting agency dropdown to:", userAgency);
-  
+
   // Check if the user's agency exists in the dropdown options
   const agencyOption = Array.from(agencySelect.options).find(
-    option => option.value === userAgency
+    (option) => option.value === userAgency
   );
 
   if (agencyOption) {
     agencySelect.value = userAgency;
     debugLog("[Agency] Successfully set agency to:", userAgency);
-    
+
     // Store the user's agency for future use
     await chrome.storage.local.set({ userAgency: userAgency });
   } else {
-    debugLog("[Agency] Warning: User's agency", userAgency, "not found in dropdown options");
+    debugLog(
+      "[Agency] Warning: User's agency",
+      userAgency,
+      "not found in dropdown options"
+    );
     // Optionally, you could add the agency to the dropdown dynamically:
     // const newOption = document.createElement('option');
     // newOption.value = userAgency;
@@ -522,6 +562,66 @@ async function setUserAgency(userAgency) {
     // agencySelect.appendChild(newOption);
     // agencySelect.value = userAgency;
   }
+}
+
+// Returns true when Amy Johnston is the effective recruiter (logged in or test mode)
+function isAmyEffectiveRecruiter() {
+  const testValue = testAsRecruiterSelect?.value || "";
+  const effectiveName = testValue || currentUserName || "";
+  return effectiveName.toLowerCase().includes("amy johnston");
+}
+
+// Show/hide the Sales Manager picklist based on effective recruiter
+function updateSalesManagerVisibility() {
+  if (!salesManagerGroup) return;
+  if (isAmyEffectiveRecruiter()) {
+    salesManagerGroup.classList.remove("hidden");
+  } else {
+    salesManagerGroup.classList.add("hidden");
+    if (salesManagerSelect) salesManagerSelect.value = "";
+  }
+}
+
+// Fetch recruiter users from Salesforce and populate the test-mode dropdown,
+// then fetch sales manager picklist values and populate the SM select.
+async function loadDynamicOptions() {
+  try {
+    const recruiterResult = await chrome.runtime.sendMessage({
+      action: "getActiveUsers"
+    });
+
+    if (recruiterResult?.success && recruiterResult.values?.length > 0 && testAsRecruiterSelect) {
+      testAsRecruiterSelect.innerHTML = '<option value="">— Use My Own Login —</option>';
+      recruiterResult.values.forEach(({ label, value }) => {
+        const opt = document.createElement("option");
+        opt.value = value;
+        opt.textContent = label;
+        testAsRecruiterSelect.appendChild(opt);
+      });
+    }
+
+    const smResult = await chrome.runtime.sendMessage({
+      action: "getFieldPicklistValues",
+      objectName: "Candidate__c",
+      fieldName: "Sales_Manager__c"
+    });
+
+    if (smResult?.success && smResult.values?.length > 0 && salesManagerSelect) {
+      salesManagerSelect.innerHTML = '<option value="">— Select Sales Manager —</option>';
+      smResult.values.forEach(({ label, value }) => {
+        const opt = document.createElement("option");
+        opt.value = value;
+        opt.textContent = label;
+        salesManagerSelect.appendChild(opt);
+      });
+    }
+  } catch (e) {
+    debugLog("[Popup] Failed to load dynamic options:", e);
+  }
+
+  // Re-evaluate visibility after dynamic options are loaded, since replacing
+  // the recruiter select's innerHTML can reset its value in some browsers.
+  updateSalesManagerVisibility();
 }
 
 function updateProfilePreview(data) {
@@ -550,9 +650,9 @@ function updateProfilePreview(data) {
 
 function showStatus(message, type = "info") {
   statusBar.classList.remove("hidden", "error", "success");
-  if (type === "error") {
+  if (type === "error" || type === "warning") {
     statusBar.classList.add("error");
-    statusIcon.textContent = "❌";
+    statusIcon.textContent = type === "warning" ? "⚠️" : "❌";
   } else if (type === "success") {
     statusBar.classList.add("success");
     statusIcon.textContent = "✅";
@@ -560,6 +660,12 @@ function showStatus(message, type = "info") {
     statusIcon.textContent = "ℹ️";
   }
   statusText.textContent = message;
+
+  // Hide the Save Anyway button whenever a new status is shown (unless it's a duplicate warning)
+  if (type !== "warning" && saveAnywayBtn) {
+    saveAnywayBtn.classList.add("hidden");
+    pendingDuplicateData = null;
+  }
 }
 
 async function handleLogin() {
@@ -633,6 +739,11 @@ async function handleCreateCandidate() {
     return;
   }
 
+  if (isAmyEffectiveRecruiter() && !salesManagerSelect?.value) {
+    showStatus("Please select a Sales Manager", "error");
+    return;
+  }
+
   createBtn.disabled = true;
   createBtn.innerHTML =
     '<span class="loading"><span class="spinner"></span> Creating...</span>';
@@ -665,11 +776,45 @@ async function handleCreateCandidate() {
         agency: agencySelect.value,
         position: positionSelect.value,
         status: statusSelect.value,
-        nextStep: nextStepSelect.value
+        nextStep: nextStepSelect.value,
+        overrideRecruiterName:
+          testAsRecruiterSelect && testAsRecruiterSelect.value
+            ? testAsRecruiterSelect.value
+            : null,
+        overrideSalesManager:
+          isAmyEffectiveRecruiter() && salesManagerSelect?.value
+            ? salesManagerSelect.value
+            : null
       }
     });
 
     debugLog("Background response:", response);
+
+    if (response && response.isDuplicate) {
+      pendingDuplicateData = {
+        firstName,
+        lastName,
+        email,
+        phone,
+        birthday,
+        linkedinUrl,
+        agency: agencySelect.value,
+        position: positionSelect.value,
+        status: statusSelect.value,
+        nextStep: nextStepSelect.value,
+        overrideRecruiterName:
+          testAsRecruiterSelect && testAsRecruiterSelect.value
+            ? testAsRecruiterSelect.value
+            : null,
+        overrideSalesManager:
+          isAmyEffectiveRecruiter() && salesManagerSelect?.value
+            ? salesManagerSelect.value
+            : null
+      };
+      showStatus("Possible duplicate detected. Not this person?", "warning");
+      if (saveAnywayBtn) saveAnywayBtn.classList.remove("hidden");
+      return;
+    }
 
     if (response && response.success) {
       showStatus("Candidate & Contact created!", "success");
@@ -735,6 +880,51 @@ async function handleCreateCandidate() {
     } else {
       showStatus("Failed: " + errorMsg, "error");
     }
+  } finally {
+    createBtn.disabled = false;
+    createBtn.innerHTML = "✨ Create Candidate in Salesforce";
+  }
+}
+
+async function handleSaveAnyway() {
+  if (!pendingDuplicateData) return;
+
+  const data = pendingDuplicateData;
+  pendingDuplicateData = null;
+
+  if (saveAnywayBtn) saveAnywayBtn.classList.add("hidden");
+
+  createBtn.disabled = true;
+  createBtn.innerHTML =
+    '<span class="loading"><span class="spinner"></span> Saving...</span>';
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      action: "createCandidateWithContactForce",
+      data
+    });
+
+    if (response && response.success) {
+      showStatus("Candidate & Contact created!", "success");
+      pendingFollowUp = {
+        candidateId: response.candidateId,
+        contactId: response.contactId,
+        candidateName: `${data.firstName} ${data.lastName}`,
+        recordUrl: response.recordUrl,
+        needsFollowUp: !!(
+          scheduleFollowUpCheckbox && scheduleFollowUpCheckbox.checked
+        ),
+        needsInterview: !!(
+          scheduleInterviewCheckbox && scheduleInterviewCheckbox.checked
+        ),
+        needsNote: !!(createNoteCheckbox && createNoteCheckbox.checked)
+      };
+      showNextPostCreationAction();
+    } else {
+      showStatus("Failed: " + (response?.error || "Unknown error"), "error");
+    }
+  } catch (err) {
+    showStatus("Failed: " + (err.message || "Unknown error"), "error");
   } finally {
     createBtn.disabled = false;
     createBtn.innerHTML = "✨ Create Candidate in Salesforce";

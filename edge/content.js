@@ -971,7 +971,12 @@
     const messageText = template.body
       .replace(/\{\{firstName\}\}/g, firstName)
       .replace(/\{\{senderName\}\}/g, senderName);
-    debugLog("[InMail] Template text prepared for:", firstName, "from:", senderName);
+    debugLog(
+      "[InMail] Template text prepared for:",
+      firstName,
+      "from:",
+      senderName
+    );
 
     // Close template dropdown
     const dropdown = document.getElementById("sf-inmail-dropdown");

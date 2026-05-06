@@ -1,4 +1,4 @@
-{
+﻿{
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArWHoKYiuX3z+kAtlVBlmc/x7zGjWNz8c6NiZMeV/T4IDwQMFvRrGW2MO5jsRuNPovitiBL/EdWroQOvXNTTWiGgjkKRwtouQfcChqSXT0rJFqGhHkosrqWEMHid/Px6mHgdKBXBD6FExS9uH/sQyyaUCpKHpy9Yo68TzLMXBCslAL6ECw3a3Z9zi69O8+Ac2T9KcNBCBaxOEdTEduVweNfmiPynWPukETiwcJEYQ2t2iYXaHivasO1Jvn9Hyvn6FUViIl5nH7AXKLQm3HDjrpBb7JBccc3089JP8GbIXKvOgiWw6gz/saW4J08Vg92dIarmdgRC4m8rY/eOnaxG99wIDAQAB",
   "content_security_policy": {

@@ -92,17 +92,39 @@
   vertical-align: middle;
 }
 
-.sf-pipeline-table th:first-child,
-.sf-pipeline-table td:first-child {
-  width: 32px;
-  text-align: center;
+/* Use panel-scoped selectors to win over LinkedIn's CSS */
+#sf-pipeline-panel th:first-child,
+#sf-pipeline-panel td:first-child {
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  text-align: center !important;
+  padding: 6px 4px !important;
 }
 
-.sf-pipeline-cb {
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-  accent-color: #0176d3;
+#sf-pipeline-panel input[type="checkbox"] {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  cursor: pointer !important;
+  accent-color: #0176d3 !important;
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+.sf-name-cell {
+  font-weight: 500;
+  color: #181818;
+}
+
+.sf-pipeline-row--selected {
+  background: #f0f7ff !important;
+}
+
+.sf-pipeline-row--selected:hover {
+  background: #e4f0ff !important;
 }
 
 .sf-stage-cell {
@@ -229,3 +251,147 @@
   color: #c5221f;
   font-weight: 500;
 }
+
+/* Per-candidate action columns */
+.sf-action-th {
+  text-align: center !important;
+  font-size: 14px !important;
+  width: 28px !important;
+  padding: 6px 2px !important;
+  cursor: default;
+}
+
+.sf-action-cell {
+  text-align: center !important;
+  padding: 6px 2px !important;
+  width: 28px !important;
+}
+
+#sf-pipeline-panel .sf-action-cb {
+  width: 14px !important;
+  height: 14px !important;
+  cursor: pointer !important;
+  accent-color: #0176d3 !important;
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+#sf-pipeline-panel .sf-action-cb:disabled {
+  opacity: 0.3 !important;
+  cursor: not-allowed !important;
+}
+
+/* Hidden utility — used by JS to show/hide elements */
+#sf-pipeline-panel .hidden { display: none !important; }
+
+/* Action cell — blue tint when data has been saved for this cell */
+.sf-action-cell.sf-action-set {
+  background: #e8f4ff !important;
+}
+
+/* Per-candidate action modal — floats over the panel */
+.sf-action-modal {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.sf-action-modal-box {
+  background: white;
+  border-radius: 10px;
+  padding: 20px;
+  width: 280px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+.sf-modal-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #16325c;
+  margin: 0 0 4px;
+}
+
+.sf-modal-candidate {
+  font-size: 13px;
+  color: #555;
+  margin: 0 0 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-modal-body { margin-bottom: 16px; }
+
+.sf-modal-field { margin-bottom: 10px; }
+.sf-modal-field:last-child { margin-bottom: 0; }
+
+.sf-modal-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #444;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 4px;
+}
+
+.sf-modal-input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #181818;
+  background: white;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.sf-modal-input:focus {
+  outline: none;
+  border-color: #0176d3;
+  box-shadow: 0 0 0 2px rgba(1, 118, 211, 0.15);
+}
+
+.sf-modal-textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.sf-modal-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.sf-modal-btn-save {
+  flex: 1;
+  padding: 9px;
+  background: linear-gradient(135deg, #0176d3 0%, #014486 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sf-modal-btn-save:hover { opacity: 0.9; }
+
+.sf-modal-btn-cancel {
+  flex: 1;
+  padding: 9px;
+  background: white;
+  color: #0176d3;
+  border: 1px solid #0176d3;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sf-modal-btn-cancel:hover { background: #e8f4fd; }
