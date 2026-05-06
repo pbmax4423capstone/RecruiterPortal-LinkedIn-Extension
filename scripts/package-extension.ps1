@@ -18,8 +18,7 @@ function New-ExtensionZip {
 
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
-    $files = Get-ChildItem -Path $sourceFolder -File
-    Compress-Archive -Path $files.FullName -DestinationPath $zipPath
+    Compress-Archive -Path "$sourceFolder\*" -DestinationPath $zipPath
 
     Write-Host "Created: $zipPath"
 }
